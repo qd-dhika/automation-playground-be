@@ -31,13 +31,23 @@ export async function stats(_req: AuthRequest, res: Response, next: NextFunction
   }
 }
 
+// Accepts an absolute http(s) URL or a path served by the frontend, e.g. /products/x.svg
+const imagePath = z.union([z.url({ protocol: /^https?$/ }), z.string().regex(/^\/(?!\/)[\w\-./]+$/)]);
+
+const updateUserSchema = z.strictObject({
+  isActive: z.boolean().optional(),
+  role: z.enum(['user', 'admin']).optional(),
+});
+
+const orderStatus = z.enum(['pending', 'processing', 'shipped', 'delivered', 'cancelled']);
+
 const createProductSchema = z.object({
   name: z.string().min(1),
   description: z.string().min(1),
   price: z.number().positive(),
   stock: z.number().int().min(0),
   categoryId: z.uuid(),
-  imageUrl: z.url().optional(),
+  imageUrl: imagePath.optional(),
 });
 
 const updateProductSchema = z.object({
@@ -46,7 +56,7 @@ const updateProductSchema = z.object({
   price: z.number().positive().optional(),
   stock: z.number().int().min(0).optional(),
   categoryId: z.string().uuid().optional(),
-  imageUrl: z.url().optional(),
+  imageUrl: imagePath.optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -107,7 +117,12 @@ export async function listUsers(req: AuthRequest, res: Response, next: NextFunct
 
 export async function updateUser(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const user = await adminUpdateUser(req.params.id as string, req.body);
+    const parsed = updateUserSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0].message });
+      return;
+    }
+    const user = await adminUpdateUser(req.params.id as string, parsed.data);
     res.json({ data: user });
   } catch (err) {
     handleServiceError(err, res, next);
@@ -125,6 +140,10 @@ export async function deleteUser(req: AuthRequest, res: Response, next: NextFunc
 
 export async function listOrders(req: AuthRequest, res: Response, next: NextFunction) {
   try {
+    if (req.query.status && !orderStatus.safeParse(req.query.status).success) {
+      res.status(400).json({ error: 'Unknown order status' });
+      return;
+    }
     const { orders, meta } = await adminListOrders(req.query as Record<string, string>);
     res.json({ data: orders, meta });
   } catch (err) {
@@ -134,12 +153,12 @@ export async function listOrders(req: AuthRequest, res: Response, next: NextFunc
 
 export async function updateOrder(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const { status } = req.body;
-    if (!status) {
-      res.status(400).json({ error: 'status required' });
+    const parsed = orderStatus.safeParse(req.body?.status);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'A valid status is required' });
       return;
     }
-    const order = await adminUpdateOrder(req.params.id as string, status);
+    const order = await adminUpdateOrder(req.params.id as string, parsed.data);
     res.json({ data: order });
   } catch (err) {
     handleServiceError(err, res, next);

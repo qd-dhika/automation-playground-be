@@ -13,6 +13,16 @@ export async function createOrder(userId: string, shippingAddress: string) {
   );
 
   const order = await prisma.$transaction(async (tx) => {
+    // Conditional decrement: fails if the product is gone or two checkouts race for the last items
+    for (const item of cartItems) {
+      const { count } = await tx.product.updateMany({
+        where: { id: item.productId, deletedAt: null, isActive: true, stock: { gte: item.quantity } },
+        data: { stock: { decrement: item.quantity } },
+      });
+      if (count === 0) {
+        throw Object.assign(new Error(`${item.product.name} is no longer available in that quantity`), { status: 400 });
+      }
+    }
     const newOrder = await tx.order.create({
       data: {
         userId,

@@ -50,7 +50,7 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 
 export async function refresh(req: Request, res: Response, next: NextFunction) {
   try {
-    const { refreshToken } = req.body;
+    const refreshToken = req.body?.refreshToken;
     if (!refreshToken) { res.status(400).json({ error: 'refreshToken required' }); return; }
     const result = await refreshAccessToken(refreshToken);
     res.json({ data: result });
@@ -63,7 +63,7 @@ export async function refresh(req: Request, res: Response, next: NextFunction) {
 
 export async function logout(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const { refreshToken } = req.body;
+    const refreshToken = req.body?.refreshToken;
     await logoutUser(req.user!.userId, refreshToken || '');
     res.json({ data: { message: 'Logged out' } });
   } catch (err) {

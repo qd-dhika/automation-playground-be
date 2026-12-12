@@ -10,8 +10,8 @@ export function parsePaginationQuery(query: Record<string, string | string[] | u
   limit: number;
   skip: number;
 } {
-  const page = Math.max(1, parseInt(String(query.page || '1'), 10));
-  const limit = Math.min(100, Math.max(1, parseInt(String(query.limit || '10'), 10)));
+  const page = Math.max(1, parseInt(String(query.page || '1'), 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(String(query.limit || '10'), 10) || 10));
   return { page, limit, skip: (page - 1) * limit };
 }
 

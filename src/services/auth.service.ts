@@ -54,7 +54,9 @@ export async function refreshAccessToken(token: string) {
   }
 
   const user = await prisma.user.findUnique({ where: { id: payload.userId } });
-  if (!user) throw Object.assign(new Error('User not found'), { status: 401 });
+  if (!user || !user.isActive || user.deletedAt) {
+    throw Object.assign(new Error('Account is not active'), { status: 401 });
+  }
 
   const accessToken = signAccessToken(user.id, user.role);
   return { accessToken };

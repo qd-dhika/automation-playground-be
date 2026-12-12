@@ -42,14 +42,24 @@ async function main() {
     { name: 'Bluetooth Speaker', description: 'Portable waterproof bluetooth speaker', price: 59.99, stock: 70, categoryId: categories[0].id },
   ];
 
-  await prisma.product.deleteMany({});
+  // Safe to run again: existing products are updated in place, so orders keep their references
   for (const product of productData) {
-    await prisma.product.create({ data: product });
+    const slug = product.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const data = { ...product, imageUrl: `/products/${slug}.svg` };
+    const existing = await prisma.product.findFirst({ where: { name: product.name } });
+    if (existing) {
+      await prisma.product.update({ where: { id: existing.id }, data: { ...data, isActive: true, deletedAt: null } });
+    } else {
+      await prisma.product.create({ data });
+    }
   }
 
   console.log('Seed complete');
 }
 
 main()
-  .catch(console.error)
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
   .finally(() => prisma.$disconnect());

@@ -8,6 +8,7 @@ import orderRoutes from './routes/order.routes';
 import profileRoutes from './routes/profile.routes';
 import adminRoutes from './routes/admin.routes';
 import { errorHandler } from './middleware/errorHandler';
+import { UPLOAD_DIR } from './lib/uploads';
 
 export function createApp() {
   const app = express();
@@ -23,6 +24,11 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ data: { status: 'ok' } });
   });
+
+  app.use('/api/uploads', express.static(UPLOAD_DIR, {
+    maxAge: '7d',
+    setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
+  }));
 
   app.use('/api/auth', authRoutes);
   app.use('/api', productRoutes);

@@ -1,5 +1,7 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { requireAdmin } from '../middleware/auth';
+import { uploadImage } from '../controllers/upload.controller';
+import { MAX_UPLOAD_BYTES } from '../lib/uploads';
 import {
   stats,
   listProducts,
@@ -18,6 +20,11 @@ const router = Router();
 router.use(requireAdmin);
 
 router.get('/stats', stats);
+router.post(
+  '/uploads',
+  express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: MAX_UPLOAD_BYTES }),
+  uploadImage,
+);
 router.get('/products', listProducts);
 router.post('/products', createProduct);
 router.put('/products/:id', updateProduct);

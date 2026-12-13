@@ -125,11 +125,41 @@ export async function adminListOrders(query: Record<string, string | string[] | 
 }
 
 export async function adminUpdateOrder(id: string, status: string) {
-  const exists = await prisma.order.findUnique({ where: { id } });
-  if (!exists) throw Object.assign(new Error('Order not found'), { status: 404 });
-  return prisma.order.update({
-    where: { id },
-    data: { status: status as import('@prisma/client').OrderStatus },
-    include: { items: true },
+  const next = status as import('@prisma/client').OrderStatus;
+
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id },
+      include: { items: { include: { product: true } } },
+    });
+    if (!order) throw Object.assign(new Error('Order not found'), { status: 404 });
+
+    // Only move from the status we just read, so two requests can't both adjust the stock
+    const { count } = await tx.order.updateMany({
+      where: { id, status: order.status },
+      data: { status: next },
+    });
+
+    const cancelling = next === 'cancelled' && order.status !== 'cancelled';
+    const reopening = next !== 'cancelled' && order.status === 'cancelled';
+
+    if (count === 1 && cancelling) {
+      for (const item of order.items) {
+        await tx.product.update({ where: { id: item.productId }, data: { stock: { increment: item.quantity } } });
+      }
+    }
+    if (count === 1 && reopening) {
+      for (const item of order.items) {
+        const taken = await tx.product.updateMany({
+          where: { id: item.productId, stock: { gte: item.quantity } },
+          data: { stock: { decrement: item.quantity } },
+        });
+        if (taken.count === 0) {
+          throw Object.assign(new Error(`Not enough stock to reopen: ${item.product.name}`), { status: 400 });
+        }
+      }
+    }
+
+    return tx.order.findUniqueOrThrow({ where: { id }, include: { items: true } });
   });
 }

@@ -36,7 +36,7 @@ export async function loginUser(email: string, password: string) {
   return {
     accessToken,
     refreshToken,
-    user: { id: user.id, name: user.name, email: user.email, role: user.role },
+    user: { id: user.id, name: user.name, email: user.email, role: user.role, isDemo: user.isDemo },
   };
 }
 

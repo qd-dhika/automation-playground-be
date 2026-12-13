@@ -2,6 +2,7 @@ import type { Role } from '@prisma/client';
 import { prisma } from '../prisma/client';
 import { parsePaginationQuery, buildPaginationMeta } from '../lib/pagination';
 import { toOrder } from './order.service';
+import { maskEmail } from '../lib/mask';
 
 export async function getStats() {
   const [totalUsers, totalProducts, totalOrders, revenueAgg] = await Promise.all([
@@ -64,14 +65,15 @@ export async function adminDeleteProduct(id: string) {
 }
 
 // Users
-export async function adminListUsers(query: Record<string, string | string[] | undefined>) {
+export async function adminListUsers(query: Record<string, string | string[] | undefined>, masked: boolean) {
   const { page, limit, skip } = parsePaginationQuery(query);
   const search = String(query.search || '');
   const where = search
     ? {
         OR: [
           { name: { contains: search, mode: 'insensitive' as const } },
-          { email: { contains: search, mode: 'insensitive' as const } },
+          // Searching a masked address would reveal it letter by letter
+          ...(masked ? [] : [{ email: { contains: search, mode: 'insensitive' as const } }]),
         ],
       }
     : {};
@@ -85,7 +87,10 @@ export async function adminListUsers(query: Record<string, string | string[] | u
     }),
     prisma.user.count({ where }),
   ]);
-  return { users, meta: buildPaginationMeta(total, page, limit) };
+  return {
+    users: masked ? users.map((user) => ({ ...user, email: maskEmail(user.email) })) : users,
+    meta: buildPaginationMeta(total, page, limit),
+  };
 }
 
 export async function adminUpdateUser(id: string, data: Partial<{ isActive: boolean; role: Role }>) {
@@ -105,7 +110,7 @@ export async function adminDeleteUser(id: string) {
 }
 
 // Orders
-export async function adminListOrders(query: Record<string, string | string[] | undefined>) {
+export async function adminListOrders(query: Record<string, string | string[] | undefined>, masked: boolean) {
   const { page, limit, skip } = parsePaginationQuery(query);
   const status = String(query.status || '');
   const where = status ? { status: status as import('@prisma/client').OrderStatus } : {};
@@ -122,7 +127,10 @@ export async function adminListOrders(query: Record<string, string | string[] | 
     }),
     prisma.order.count({ where }),
   ]);
-  return { orders: orders.map(toOrder), meta: buildPaginationMeta(total, page, limit) };
+  const visible = masked
+    ? orders.map((order) => ({ ...order, user: { ...order.user, email: maskEmail(order.user.email) } }))
+    : orders;
+  return { orders: visible.map(toOrder), meta: buildPaginationMeta(total, page, limit) };
 }
 
 export async function adminUpdateOrder(id: string, status: string) {

@@ -6,7 +6,7 @@ import { removeUpload, saveImage } from '../lib/uploads';
 
 const updateSchema = z.object({
   name: z.string().check(z.minLength(1)).optional(),
-  email: z.email().optional(),
+  email: z.email().max(254).optional(),
 });
 
 const passwordSchema = z.object({

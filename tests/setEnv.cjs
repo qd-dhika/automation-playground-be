@@ -12,3 +12,6 @@ if (fs.existsSync(stateFile)) {
   process.env.DATABASE_URL = testUrl;
   process.env.DATABASE_URL_TEST = testUrl;
 }
+
+// The suite sends far more requests than one tester; rateLimit.test.ts turns it back on
+process.env.RATE_LIMIT = 'off';

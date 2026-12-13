@@ -6,6 +6,7 @@ type Parameter = { name: string; in: 'path' | 'query'; required?: boolean; descr
 export interface Operation {
   tags: string[];
   summary: string;
+  description?: string;
   security?: Record<string, string[]>[];
   parameters?: Parameter[];
   requestBody?: { required: boolean; content: Record<string, { schema: Schema; example?: unknown }> };
@@ -22,6 +23,7 @@ interface Options {
   success?: 200 | 201;
   produces?: string;
   errors?: number[];
+  description?: string;
 }
 
 const text = { type: 'string' };
@@ -37,10 +39,11 @@ const RESPONSE_TEXT: Record<number, string> = {
   201: 'Created',
   400: 'Invalid request',
   401: 'Missing or wrong credentials',
-  403: 'Admin only',
+  403: 'Not allowed for this account',
   404: 'Not found',
   409: 'Already in use',
   413: 'File is too large',
+  429: 'Too many requests',
 };
 
 const paths: Record<string, Partial<Record<Method, Operation>>> = {};
@@ -65,7 +68,8 @@ function add(method: Method, path: string, tag: string, summary: string, options
     },
   };
   const errors = [...(options.errors ?? []), ...(options.auth ? [401] : []), ...(options.auth === 'admin' ? [403] : [])];
-  for (const code of errors) responses[code] = { description: RESPONSE_TEXT[code] };
+  // Every /api route is rate limited
+  for (const code of [...errors, 429]) responses[code] = { description: RESPONSE_TEXT[code] };
 
   let requestBody: Operation['requestBody'];
   if (options.body) {
@@ -79,6 +83,7 @@ function add(method: Method, path: string, tag: string, summary: string, options
   (paths[path] ??= {})[method] = {
     tags: [tag],
     summary,
+    ...(options.description ? { description: options.description } : {}),
     ...(options.auth ? { security: [{ bearerAuth: [] }] } : {}),
     ...(parameters.length ? { parameters } : {}),
     ...(requestBody ? { requestBody } : {}),
@@ -89,6 +94,10 @@ function add(method: Method, path: string, tag: string, summary: string, options
 const paging = { page: integer, limit: integer };
 const password = { type: 'string', minLength: 8 };
 const quantity = { type: 'integer', minimum: 1 };
+const readOnly = 'The demo admin gets 403 "Read-only for the demo admin".';
+const builtInOnly = 'The demo admin gets 403 for a built-in product (isBuiltIn true).';
+const masked = 'For the demo admin every email is masked (r***@example.com).';
+const perMinute = (limit: number) => `Limit: ${limit} requests a minute per client.`;
 const productBody = { name: text, description: text, price: number, stock: integer, categoryId: text, imageUrl: text };
 
 add('get', '/api/health', 'System', 'Health check');
@@ -103,12 +112,14 @@ add('post', '/api/auth/register', 'Auth', 'Create an account', {
   example: { name: 'QA Tester', email: 'qa@example.com', password: 'Password123!' },
   success: 201,
   errors: [400, 409],
+  description: perMinute(20),
 });
 add('post', '/api/auth/login', 'Auth', 'Log in and get the tokens', {
   body: { email: text, password: text },
   required: ['email', 'password'],
   example: { email: 'qa@example.com', password: 'Password123!' },
   errors: [400, 401],
+  description: `The user object has isDemo: true for a shared demo account. ${perMinute(60)}`,
 });
 add('post', '/api/auth/refresh', 'Auth', 'Get a new access token', {
   body: { refreshToken: text },
@@ -119,11 +130,13 @@ add('post', '/api/auth/refresh', 'Auth', 'Get a new access token', {
 add('post', '/api/auth/logout', 'Auth', 'Revoke a refresh token', {
   auth: 'user',
   body: { refreshToken: text },
+  errors: [400],
   example: { refreshToken: '{{refreshToken}}' },
 });
 
 add('get', '/api/categories', 'Products', 'List categories');
 add('get', '/api/products', 'Products', 'List products', {
+  description: 'isBuiltIn is true for the products the shop starts with.',
   query: {
     ...paging,
     search: { ...text, description: 'Part of the name' },
@@ -159,7 +172,7 @@ add('post', '/api/orders', 'Orders', 'Place an order from the cart', {
   body: {
     shippingAddress: { type: 'string', minLength: 5 },
     shippingMethod: { ...oneOf('regular', 'express', 'same_day'), default: 'regular', description: 'Fee 0, 5.00 or 12.00' },
-    deliveryDate: { type: 'string', format: 'date', description: 'From today to today + 30 days (Asia/Jakarta)' },
+    deliveryDate: { type: 'string', format: 'date', nullable: true, description: 'From today to today + 30 days (Asia/Jakarta); same_day accepts only today. null means none' },
     paymentMethod: { ...oneOf('card', 'bank_transfer', 'cod'), default: 'cod' },
   },
   required: ['shippingAddress'],
@@ -179,24 +192,30 @@ add('get', '/api/orders/{id}/invoice', 'Orders', 'Download the invoice as PDF', 
   errors: [404],
 });
 
-add('get', '/api/profile', 'Profile', 'Your profile', { auth: 'user' });
+add('get', '/api/profile', 'Profile', 'Your profile', {
+  auth: 'user',
+  description: 'isDemo is true for a shared demo account.',
+});
 add('put', '/api/profile', 'Profile', 'Update name or email', {
   auth: 'user',
   body: { name: text, email: text },
   example: { name: 'QA Tester' },
-  errors: [400, 409],
+  errors: [400, 403, 409],
+  description: 'A demo account gets 403 when the email is changed.',
 });
 add('put', '/api/profile/password', 'Profile', 'Change your password', {
   auth: 'user',
   body: { currentPassword: text, newPassword: password },
   required: ['currentPassword', 'newPassword'],
   example: { currentPassword: 'Password123!', newPassword: 'NewPassword123!' },
-  errors: [400],
+  errors: [400, 403],
+  description: 'A demo account gets 403.',
 });
 add('post', '/api/profile/avatar', 'Profile', 'Upload a profile picture (PNG, JPG or WebP, max 2 MB)', {
   auth: 'user',
   image: true,
   errors: [400, 413],
+  description: perMinute(20),
 });
 
 add('get', '/api/admin/stats', 'Admin', 'Dashboard numbers', { auth: 'admin' });
@@ -205,6 +224,7 @@ add('post', '/api/admin/uploads', 'Admin', 'Upload a product image (PNG, JPG or 
   image: true,
   success: 201,
   errors: [400, 413],
+  description: `${readOnly} ${perMinute(20)}`,
 });
 add('get', '/api/admin/products', 'Admin', 'List all products', {
   auth: 'admin',
@@ -221,22 +241,33 @@ add('post', '/api/admin/products', 'Admin', 'Create a product', {
 add('put', '/api/admin/products/{id}', 'Admin', 'Update a product', {
   auth: 'admin',
   body: { ...productBody, isActive: boolean },
+  description: builtInOnly,
   example: { stock: 10 },
   errors: [400, 404],
 });
-add('delete', '/api/admin/products/{id}', 'Admin', 'Delete a product', { auth: 'admin', errors: [404] });
-add('get', '/api/admin/users', 'Admin', 'List users', { auth: 'admin', query: { ...paging, search: text } });
+add('delete', '/api/admin/products/{id}', 'Admin', 'Delete a product', {
+  auth: 'admin',
+  errors: [404],
+  description: builtInOnly,
+});
+add('get', '/api/admin/users', 'Admin', 'List users', {
+  auth: 'admin',
+  query: { ...paging, search: { ...text, description: 'Part of the name or email; names only for the demo admin' } },
+  description: masked,
+});
 add('put', '/api/admin/users/{id}', 'Admin', 'Change a user', {
   auth: 'admin',
   body: { isActive: boolean, role: oneOf('user', 'admin') },
+  description: readOnly,
   example: { isActive: true },
   errors: [400, 404],
 });
-add('delete', '/api/admin/users/{id}', 'Admin', 'Delete a user', { auth: 'admin', errors: [404] });
+add('delete', '/api/admin/users/{id}', 'Admin', 'Delete a user', { auth: 'admin', errors: [404], description: readOnly });
 add('get', '/api/admin/orders', 'Admin', 'List all orders', {
   auth: 'admin',
   query: { ...paging, status: orderStatus },
   errors: [400],
+  description: masked,
 });
 add('put', '/api/admin/orders/{id}', 'Admin', 'Change an order status', {
   auth: 'admin',
@@ -245,13 +276,22 @@ add('put', '/api/admin/orders/{id}', 'Admin', 'Change an order status', {
   example: { status: 'processing' },
   errors: [400, 404],
 });
+add('post', '/api/admin/reset', 'Admin', 'Reset all demo data (main admin only)', {
+  auth: 'admin',
+  description:
+    'Removes orders, carts, uploads, extra products and every account except main admins and the demo accounts, '
+    + `and restores the starting data. Also runs every night at 03:00 Asia/Jakarta. ${readOnly}`,
+});
 
 export const openapi = {
   openapi: '3.0.3',
   info: {
     title: 'ShopPlayground API',
     version: '1.0.0',
-    description: 'Practice API for automation testing. Log in, then use the accessToken with the Authorize button.',
+    description:
+      'Practice API for automation testing. Log in, then use the accessToken with the Authorize button.\n\n'
+      + 'Shared demo accounts: user@example.com / User123! and demo-admin@example.com / Demo123!.\n\n'
+      + 'More than 600 requests a minute from one client gets 429. An invalid request body gets 400.',
   },
   servers: [{ url: '/' }],
   components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },

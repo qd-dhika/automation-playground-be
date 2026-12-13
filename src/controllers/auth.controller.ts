@@ -5,7 +5,7 @@ import { AuthRequest } from '../middleware/auth';
 
 const registerSchema = z.object({
   name: z.string().check(z.minLength(1)),
-  email: z.email(),
+  email: z.email().max(254),
   password: z.string().check(z.minLength(8)),
 });
 
@@ -51,7 +51,10 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 export async function refresh(req: Request, res: Response, next: NextFunction) {
   try {
     const refreshToken = req.body?.refreshToken;
-    if (!refreshToken) { res.status(400).json({ error: 'refreshToken required' }); return; }
+    if (typeof refreshToken !== 'string' || !refreshToken) {
+      res.status(400).json({ error: 'refreshToken required' });
+      return;
+    }
     const result = await refreshAccessToken(refreshToken);
     res.json({ data: result });
   } catch (err: unknown) {
@@ -64,6 +67,10 @@ export async function refresh(req: Request, res: Response, next: NextFunction) {
 export async function logout(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const refreshToken = req.body?.refreshToken;
+    if (refreshToken && typeof refreshToken !== 'string') {
+      res.status(400).json({ error: 'refreshToken must be text' });
+      return;
+    }
     await logoutUser(req.user!.userId, refreshToken || '');
     res.json({ data: { message: 'Logged out' } });
   } catch (err) {

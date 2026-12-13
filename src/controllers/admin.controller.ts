@@ -13,6 +13,7 @@ import {
   adminListOrders,
   adminUpdateOrder,
 } from '../services/admin.service';
+import { resetDemoData } from '../lib/reset';
 
 function handleServiceError(err: unknown, res: Response, next: NextFunction) {
   const e = err as Error & { status?: number };
@@ -41,11 +42,15 @@ const updateUserSchema = z.strictObject({
 
 const orderStatus = z.enum(['pending', 'processing', 'shipped', 'delivered', 'cancelled']);
 
+// Capped so that neither a value nor an order total overflows its database column
+const price = z.number().positive().max(1_000_000);
+const stock = z.number().int().min(0).max(1_000_000);
+
 const createProductSchema = z.object({
   name: z.string().min(1),
   description: z.string().min(1),
-  price: z.number().positive(),
-  stock: z.number().int().min(0),
+  price,
+  stock,
   categoryId: z.uuid(),
   imageUrl: imagePath.optional(),
 });
@@ -53,12 +58,21 @@ const createProductSchema = z.object({
 const updateProductSchema = z.object({
   name: z.string().min(1).optional(),
   description: z.string().min(1).optional(),
-  price: z.number().positive().optional(),
-  stock: z.number().int().min(0).optional(),
+  price: price.optional(),
+  stock: stock.optional(),
   categoryId: z.string().uuid().optional(),
   imageUrl: imagePath.optional(),
   isActive: z.boolean().optional(),
 });
+
+export async function reset(_req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    await resetDemoData();
+    res.json({ data: { message: 'Demo data has been reset' } });
+  } catch (err) {
+    next(err);
+  }
+}
 
 export async function listProducts(req: AuthRequest, res: Response, next: NextFunction) {
   try {
@@ -108,7 +122,7 @@ export async function deleteProduct(req: AuthRequest, res: Response, next: NextF
 
 export async function listUsers(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const { users, meta } = await adminListUsers(req.query as Record<string, string>);
+    const { users, meta } = await adminListUsers(req.query as Record<string, string>, req.user!.isDemo);
     res.json({ data: users, meta });
   } catch (err) {
     next(err);
@@ -144,7 +158,7 @@ export async function listOrders(req: AuthRequest, res: Response, next: NextFunc
       res.status(400).json({ error: 'Unknown order status' });
       return;
     }
-    const { orders, meta } = await adminListOrders(req.query as Record<string, string>);
+    const { orders, meta } = await adminListOrders(req.query as Record<string, string>, req.user!.isDemo);
     res.json({ data: orders, meta });
   } catch (err) {
     next(err);

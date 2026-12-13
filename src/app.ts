@@ -9,6 +9,8 @@ import orderRoutes from './routes/order.routes';
 import profileRoutes from './routes/profile.routes';
 import adminRoutes from './routes/admin.routes';
 import { errorHandler } from './middleware/errorHandler';
+import { rejectUnstorableText } from './middleware/body';
+import { applyRateLimits } from './lib/rateLimit';
 import { UPLOAD_DIR } from './lib/uploads';
 import { openapi } from './docs/openapi';
 import { postmanCollection } from './docs/postman';
@@ -32,7 +34,10 @@ export function createApp() {
       : [env.FRONTEND_URL, 'http://localhost:5173'],
     credentials: true,
   }));
+  // Before the body is read, so a refused request costs nothing
+  applyRateLimits(app);
   app.use(express.json());
+  app.use(rejectUnstorableText);
 
   app.get('/api/health', (_req, res) => {
     res.json({ data: { status: 'ok' } });

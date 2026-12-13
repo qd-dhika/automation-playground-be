@@ -15,9 +15,13 @@ const checkoutSchema = z.object({
   shippingMethod: z.enum(['regular', 'express', 'same_day']).default('regular'),
   deliveryDate: z.iso.date()
     .refine((date) => date >= jakartaDate(0) && date <= jakartaDate(30), 'Delivery date must be within the next 30 days')
-    .optional(),
+    .nullish()
+    .transform((date) => date ?? undefined),
   paymentMethod: z.enum(['card', 'bank_transfer', 'cod']).default('cod'),
-});
+}).refine(
+  ({ shippingMethod, deliveryDate }) => shippingMethod !== 'same_day' || !deliveryDate || deliveryDate === jakartaDate(0),
+  'Same-day delivery is only possible today (Jakarta time)',
+);
 
 const orderStatus = z.enum(['pending', 'processing', 'shipped', 'delivered', 'cancelled']);
 

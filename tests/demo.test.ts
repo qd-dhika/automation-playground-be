@@ -73,6 +73,25 @@ describe('demo admin', () => {
     expect((await request(app).delete(path).set(auth(demo))).status).toBe(200);
   });
 
+  it('uses only the shop\'s own pictures, so no outside image lands on the storefront', async () => {
+    const outside = 'https://evil.example/x.png';
+    const refused = await request(app).post('/api/admin/products').set(auth(demo))
+      .send({ ...newProduct(), imageUrl: outside });
+    expect(refused.status).toBe(403);
+    expect(typeof refused.body.error).toBe('string');
+    const created = await request(app).post('/api/admin/products').set(auth(demo))
+      .send({ ...newProduct(), imageUrl: '/products/football.jpg' });
+    expect(created.status).toBe(201);
+    const path = `/api/admin/products/${created.body.data.id}`;
+    expect((await request(app).put(path).set(auth(demo)).send({ imageUrl: outside })).status).toBe(403);
+
+    // A picture the main admin chose stays editable as long as it is not changed
+    expect((await request(app).put(path).set(auth(main)).send({ imageUrl: outside })).status).toBe(200);
+    const kept = await request(app).put(path).set(auth(demo)).send({ name: 'Still editable', imageUrl: outside });
+    expect(kept.status).toBe(200);
+    await prisma.product.delete({ where: { id: created.body.data.id } });
+  });
+
   it('cannot edit or delete a built-in product', async () => {
     const before = await prisma.product.findUniqueOrThrow({ where: { id: builtInId } });
     for (const res of [

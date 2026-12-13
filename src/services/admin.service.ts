@@ -7,7 +7,7 @@ export async function getStats() {
     prisma.user.count({ where: { deletedAt: null } }),
     prisma.product.count({ where: { deletedAt: null } }),
     prisma.order.count(),
-    prisma.order.aggregate({ _sum: { total: true } }),
+    prisma.order.aggregate({ where: { status: { not: 'cancelled' } }, _sum: { total: true } }),
   ]);
   return { totalUsers, totalProducts, totalOrders, totalRevenue: revenueAgg._sum.total || 0 };
 }

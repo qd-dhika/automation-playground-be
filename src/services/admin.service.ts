@@ -1,6 +1,7 @@
 import type { Role } from '@prisma/client';
 import { prisma } from '../prisma/client';
 import { parsePaginationQuery, buildPaginationMeta } from '../lib/pagination';
+import { toOrder } from './order.service';
 
 export async function getStats() {
   const [totalUsers, totalProducts, totalOrders, revenueAgg] = await Promise.all([
@@ -121,7 +122,7 @@ export async function adminListOrders(query: Record<string, string | string[] | 
     }),
     prisma.order.count({ where }),
   ]);
-  return { orders, meta: buildPaginationMeta(total, page, limit) };
+  return { orders: orders.map(toOrder), meta: buildPaginationMeta(total, page, limit) };
 }
 
 export async function adminUpdateOrder(id: string, status: string) {
@@ -160,6 +161,6 @@ export async function adminUpdateOrder(id: string, status: string) {
       }
     }
 
-    return tx.order.findUniqueOrThrow({ where: { id }, include: { items: true } });
+    return toOrder(await tx.order.findUniqueOrThrow({ where: { id }, include: { items: true } }));
   });
 }

@@ -1,22 +1,15 @@
-import { randomUUID } from 'crypto';
-import { mkdir, writeFile } from 'fs/promises';
-import path from 'path';
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware/auth';
-import { imageExtension, UPLOAD_DIR } from '../lib/uploads';
+import { saveImage } from '../lib/uploads';
 
 export async function uploadImage(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const data = Buffer.isBuffer(req.body) ? req.body : null;
-    const ext = data && imageExtension(data);
-    if (!data || !ext) {
+    const url = await saveImage(req.body);
+    if (!url) {
       res.status(400).json({ error: 'Only JPG, PNG or WebP images are allowed' });
       return;
     }
-    const name = `${randomUUID()}.${ext}`;
-    await mkdir(UPLOAD_DIR, { recursive: true });
-    await writeFile(path.join(UPLOAD_DIR, name), data);
-    res.status(201).json({ data: { url: `/api/uploads/${name}` } });
+    res.status(201).json({ data: { url } });
   } catch (err) {
     next(err);
   }

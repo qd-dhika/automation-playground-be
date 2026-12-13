@@ -1,7 +1,8 @@
 import { prisma } from '../prisma/client';
 import { comparePassword, hashPassword } from '../lib/password';
+import { removeUpload } from '../lib/uploads';
 
-const userSelect = { id: true, name: true, email: true, role: true, createdAt: true };
+const userSelect = { id: true, name: true, email: true, role: true, avatarUrl: true, createdAt: true };
 
 export async function getProfile(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: userSelect });
@@ -24,4 +25,11 @@ export async function changePassword(userId: string, currentPassword: string, ne
   if (!valid) throw Object.assign(new Error('Current password is incorrect'), { status: 401 });
   const hashed = await hashPassword(newPassword);
   await prisma.user.update({ where: { id: userId }, data: { password: hashed } });
+}
+
+export async function setAvatar(userId: string, avatarUrl: string) {
+  const previous = await getProfile(userId);
+  const profile = await prisma.user.update({ where: { id: userId }, data: { avatarUrl }, select: userSelect });
+  if (previous.avatarUrl) await removeUpload(previous.avatarUrl);
+  return profile;
 }

@@ -14,6 +14,9 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
+  "scarfSettings": {
+    "enabled": false
+  },
   "dependencies": {
     "@prisma/client": "^5.22.0",
     "bcryptjs": "^3.0.3",
@@ -21,17 +24,21 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
+    "pdfkit": "^0.17.2",
+    "swagger-ui-express": "^5.0.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
-    "embedded-postgres": "^18.4.0-beta.17",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.0.0",
+    "@types/pdfkit": "^0.17.7",
     "@types/supertest": "^7.2.0",
+    "@types/swagger-ui-express": "^4.1.8",
+    "embedded-postgres": "^18.4.0-beta.17",
     "jest": "^30.4.2",
     "prisma": "^5.22.0",
     "supertest": "^7.2.2",

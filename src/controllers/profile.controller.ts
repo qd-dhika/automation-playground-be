@@ -1,7 +1,8 @@
 import { Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { AuthRequest } from '../middleware/auth';
-import { getProfile, updateProfile, changePassword } from '../services/profile.service';
+import { getProfile, updateProfile, changePassword, setAvatar } from '../services/profile.service';
+import { removeUpload, saveImage } from '../lib/uploads';
 
 const updateSchema = z.object({
   name: z.string().check(z.minLength(1)).optional(),
@@ -39,5 +40,17 @@ export async function changeMyPassword(req: AuthRequest, res: Response, next: Ne
     if (!parsed.success) { res.status(400).json({ error: parsed.error.issues[0].message }); return; }
     await changePassword(req.user!.userId, parsed.data.currentPassword, parsed.data.newPassword);
     res.json({ data: { message: 'Password updated' } });
+  } catch (err) { handleServiceError(err, res, next); }
+}
+
+export async function uploadAvatar(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    const url = await saveImage(req.body);
+    if (!url) { res.status(400).json({ error: 'Only JPG, PNG or WebP images are allowed' }); return; }
+    const profile = await setAvatar(req.user!.userId, url).catch(async (err) => {
+      await removeUpload(url);
+      throw err;
+    });
+    res.json({ data: profile });
   } catch (err) { handleServiceError(err, res, next); }
 }

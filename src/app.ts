@@ -14,6 +14,7 @@ import { applyRateLimits } from './lib/rateLimit';
 import { UPLOAD_DIR } from './lib/uploads';
 import { openapi } from './docs/openapi';
 import { postmanCollection } from './docs/postman';
+import { resetForTests, testApiEnabled } from './lib/testApi';
 
 // Exported so the docs test can check that every mounted route is documented
 export const apiRouters: [string, Router][] = [
@@ -41,6 +42,21 @@ export function createApp() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ data: { status: 'ok' } });
+  });
+
+  app.get('/api/version', (_req, res) => {
+    res.json({ data: { version: process.env.npm_package_version || '1.0.0', commit: process.env.GIT_COMMIT || 'unknown' } });
+  });
+
+  // Lets a CI pipeline put the data back to the start between tests. Absent on the public site.
+  app.post('/api/test/reset', async (_req, res, next) => {
+    if (!testApiEnabled()) return next();
+    try {
+      await resetForTests();
+      res.json({ data: { message: 'Test data has been reset' } });
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.use('/api/uploads', express.static(UPLOAD_DIR, {

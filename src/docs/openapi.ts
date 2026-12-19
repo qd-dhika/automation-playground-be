@@ -101,6 +101,11 @@ const perMinute = (limit: number) => `Limit: ${limit} requests a minute per clie
 const productBody = { name: text, description: text, price: number, stock: integer, categoryId: text, imageUrl: text };
 
 add('get', '/api/health', 'System', 'Health check');
+add('get', '/api/version', 'System', 'Version and commit of the running build');
+add('post', '/api/test/reset', 'System', 'Put all data back to the starting state', {
+  description: 'Only when the server runs with ENABLE_TEST_API=true (CI and local runs); the public site answers 404. No login needed.',
+  errors: [404],
+});
 add('get', '/api/openapi.json', 'System', 'This description of the API');
 add('get', '/api/docs/', 'System', 'Swagger UI', { produces: 'text/html' });
 add('get', '/api/postman.json', 'System', 'Download the Postman collection');

@@ -100,7 +100,7 @@ export async function createProduct(req: AuthRequest, res: Response, next: NextF
       res.status(403).json({ error: OUTSIDE_PICTURE });
       return;
     }
-    const product = await adminCreateProduct(parsed.data);
+    const product = await adminCreateProduct(parsed.data, req.user!.isDemo);
     res.status(201).json({ data: product });
   } catch (err) {
     handleServiceError(err, res, next);

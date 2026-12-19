@@ -3,11 +3,11 @@ import type { Express, Request, RequestHandler } from 'express';
 const WINDOW_MS = 60_000;
 
 // The public path is Netlify -> tunnel -> nginx, so the socket address is the same for everyone
-function clientIp(req: Request): string {
+export function clientIp(req: Request): string {
   return String(
     req.headers['x-nf-client-connection-ip']
       || String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim()
-      || req.socket.remoteAddress,
+      || req.socket?.remoteAddress,
   );
 }
 

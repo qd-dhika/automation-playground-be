@@ -1,4 +1,5 @@
 import type { Request, RequestHandler } from 'express';
+import { clientIp } from '../lib/rateLimit';
 
 export interface SimulateOptions {
   /** Source of randomness for fail=random, injected so a test is deterministic */
@@ -11,6 +12,9 @@ export interface SimulateOptions {
 }
 
 const MAX_DELAY_MS = 5000;
+// Waiting requests hold a connection, so a few testers cannot use them all up
+const MAX_WAITING_PER_CLIENT = 10;
+const MAX_WAITING_IN_ALL = 200;
 const RANDOM_STATUSES = [500, 502, 503, 504];
 
 // Left alone so CI and monitoring stay reliable. Paths are relative to the /api mount.
@@ -43,6 +47,8 @@ function pick<T>(req: Request, query: string, header: string, parse: (raw: strin
 export function createSimulate(options: SimulateOptions = {}): RequestHandler {
   const random = options.random ?? Math.random;
   const timers = options.timers ?? { set: setTimeout, clear: clearTimeout };
+  const waiting = new Map<string, number>();
+  let waitingInAll = 0;
 
   return (req, res, next) => {
     if (isExempt(req.path)) return next();
@@ -58,8 +64,24 @@ export function createSimulate(options: SimulateOptions = {}): RequestHandler {
     };
     if (!delay) return answer();
 
-    const timer = timers.set(answer, delay);
+    const client = clientIp(req);
+    if ((waiting.get(client) ?? 0) >= MAX_WAITING_PER_CLIENT || waitingInAll >= MAX_WAITING_IN_ALL) {
+      res.status(429).json({ error: 'Too many simulated requests are waiting, try again in a moment' });
+      return;
+    }
+    waiting.set(client, (waiting.get(client) ?? 0) + 1);
+    waitingInAll++;
+    let done = false;
+    const release = () => {
+      if (done) return;
+      done = true;
+      waitingInAll--;
+      const left = (waiting.get(client) ?? 1) - 1;
+      if (left > 0) waiting.set(client, left);
+      else waiting.delete(client);
+    };
+    const timer = timers.set(() => { release(); answer(); }, delay);
     // The client gave up: nothing is left to answer, so do not keep the timer
-    res.once('close', () => timers.clear(timer as never));
+    res.once('close', () => { timers.clear(timer as never); release(); });
   };
 }

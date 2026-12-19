@@ -4,6 +4,9 @@ import { parsePaginationQuery, buildPaginationMeta } from '../lib/pagination';
 import { toOrder } from './order.service';
 import { maskEmail } from '../lib/mask';
 
+// The demo admin's password is public, so the number of products it can add is capped
+const DEMO_PRODUCT_LIMIT = 100;
+
 export async function getStats() {
   const [totalUsers, totalProducts, totalOrders, revenueAgg] = await Promise.all([
     prisma.user.count({ where: { deletedAt: null } }),
@@ -37,7 +40,10 @@ export async function adminCreateProduct(data: {
   stock: number;
   categoryId: string;
   imageUrl?: string;
-}) {
+}, isDemo = false) {
+  if (isDemo && (await prisma.product.count({ where: { isBuiltIn: false, deletedAt: null } })) >= DEMO_PRODUCT_LIMIT) {
+    throw Object.assign(new Error('Product limit reached: the demo admin can add up to 100 products until the nightly reset'), { status: 403 });
+  }
   return prisma.product.create({ data, include: { category: true } });
 }
 

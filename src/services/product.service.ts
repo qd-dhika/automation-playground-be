@@ -52,7 +52,8 @@ export async function getProducts(query: Record<string, string | string[] | unde
   if (minRating) {
     const rated = await prisma.review.groupBy({
       by: ['productId'],
-      having: { rating: { _avg: { gte: minRating } } },
+      // The shown average is rounded to one decimal, so 3.95 shows as 4.0 and must count as 4
+      having: { rating: { _avg: { gte: minRating - 0.05 } } },
     });
     where.id = { in: rated.map((row) => row.productId) };
   }

@@ -185,12 +185,12 @@ add('put', '/api/reviews/{id}', 'Reviews', 'Change your review', {
   body: reviewBody,
   required: ['rating', 'body'],
   example: reviewExample,
-  errors: [400, 404],
+  errors: [400, 403, 404],
 });
 add('delete', '/api/reviews/{id}', 'Reviews', 'Delete a review', {
   auth: 'user',
   description: 'The author or an admin. The demo admin can only delete its own reviews.',
-  errors: [404],
+  errors: [403, 404],
 });
 
 add('get', '/api/cart', 'Cart', 'List your cart', { auth: 'user' });

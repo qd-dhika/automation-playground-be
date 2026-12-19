@@ -41,6 +41,17 @@ describe('POST /api/auth/register', () => {
   });
 });
 
+describe('logging in more than once in the same second', () => {
+  it('works, as when parallel tests share one account', async () => {
+    await request(app).post('/api/auth/register').send({ name: 'Twin', email: 'twin@test.com', password: 'Password123!' });
+    const logins = await Promise.all(
+      [1, 2, 3].map(() => request(app).post('/api/auth/login').send({ email: 'twin@test.com', password: 'Password123!' })),
+    );
+    expect(logins.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(new Set(logins.map((r) => r.body.data.refreshToken)).size).toBe(3);
+  });
+});
+
 describe('POST /api/auth/login', () => {
   beforeAll(async () => {
     await request(app)

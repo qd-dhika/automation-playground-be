@@ -4,6 +4,9 @@ import { cleanDb, prisma, seedTestAdmin, seedTestUser, seedTestCategory, seedTes
 import { ensureDemoAccounts } from '../src/lib/reset';
 import { maskEmail } from '../src/lib/mask';
 
+// The setup hashes several passwords and logs in four times: slow on a busy machine
+jest.setTimeout(30_000);
+
 const app = createTestApp();
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
 const READ_ONLY = { error: 'Read-only for the demo admin' };

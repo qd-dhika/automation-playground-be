@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 
@@ -15,7 +16,8 @@ export function signAccessToken(userId: string, role: string): string {
 }
 
 export function signRefreshToken(userId: string): string {
-  return jwt.sign({ userId }, env.JWT_REFRESH_SECRET, { expiresIn: '7d' });
+  // jwtid makes every token unique: two logins in the same second must not collide in the database
+  return jwt.sign({ userId }, env.JWT_REFRESH_SECRET, { expiresIn: '7d', jwtid: randomUUID() });
 }
 
 export function verifyAccessToken(token: string): AccessTokenPayload {

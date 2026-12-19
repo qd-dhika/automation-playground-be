@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import path from 'path';
 import request from 'supertest';
 import { createTestApp } from './helpers/app';
 import { cleanDb, prisma, seedTestUser } from './helpers/db';
@@ -12,6 +14,7 @@ afterEach(() => {
   delete process.env.ENABLE_TEST_API;
   delete process.env.ADMIN_PASSWORD;
   delete process.env.GIT_COMMIT;
+  delete process.env.npm_package_version;
 });
 afterAll(async () => { await prisma.$disconnect(); });
 
@@ -21,6 +24,12 @@ describe('GET /api/version', () => {
     const res = await request(app).get('/api/version');
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({ version: expect.any(String), commit: 'abc1234' });
+  });
+
+  it('reports the version in package.json, whatever the environment says', async () => {
+    process.env.npm_package_version = '9.9.9';
+    const { version } = JSON.parse(readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    expect((await request(app).get('/api/version')).body.data.version).toBe(version);
   });
 
   it('says "unknown" when the build did not record a commit', async () => {

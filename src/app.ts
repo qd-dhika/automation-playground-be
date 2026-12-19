@@ -15,6 +15,7 @@ import { UPLOAD_DIR } from './lib/uploads';
 import { openapi } from './docs/openapi';
 import { postmanCollection } from './docs/postman';
 import { resetForTests, testApiEnabled } from './lib/testApi';
+import { appVersion } from './lib/version';
 
 // Exported so the docs test can check that every mounted route is documented
 export const apiRouters: [string, Router][] = [
@@ -45,7 +46,7 @@ export function createApp() {
   });
 
   app.get('/api/version', (_req, res) => {
-    res.json({ data: { version: process.env.npm_package_version || '1.0.0', commit: process.env.GIT_COMMIT || 'unknown' } });
+    res.json({ data: { version: appVersion(), commit: process.env.GIT_COMMIT || 'unknown' } });
   });
 
   // Lets a CI pipeline put the data back to the start between tests. Absent on the public site.

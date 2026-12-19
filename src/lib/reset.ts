@@ -2,7 +2,8 @@ import { readdir, unlink } from 'fs/promises';
 import path from 'path';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../prisma/client';
-import { CATEGORY_NAMES, DEMO_ACCOUNTS, restoreCatalog } from './demoData';
+import { CATEGORY_NAMES, DEMO_ACCOUNTS, restoreCatalog, restoreReviews } from './demoData';
+import { restoreCoupons } from './coupons';
 import { comparePassword, hashPassword } from './password';
 import { UPLOAD_DIR } from './uploads';
 
@@ -40,10 +41,11 @@ async function resetDatabase(tx: Prisma.TransactionClient, accounts: (DemoAccoun
   // Readers carry on; anyone writing (a checkout in progress) waits until the reset is committed
   // and then finds their cart gone. Same table order as a checkout, to avoid deadlocks.
   await tx.$executeRawUnsafe(
-    'LOCK TABLE cart_items, products, orders, users, order_items, refresh_tokens, categories IN EXCLUSIVE MODE',
+    'LOCK TABLE cart_items, products, coupons, orders, users, order_items, refresh_tokens, categories IN EXCLUSIVE MODE',
   );
 
   const mainAdmin = { role: 'admin', isDemo: false } as const;
+  await tx.review.deleteMany();
   await tx.orderItem.deleteMany();
   await tx.order.deleteMany();
   await tx.cartItem.deleteMany();
@@ -51,6 +53,7 @@ async function resetDatabase(tx: Prisma.TransactionClient, accounts: (DemoAccoun
   await tx.user.deleteMany({ where: { NOT: mainAdmin, email: { notIn: accounts.map((a) => a.email) } } });
   await tx.user.updateMany({ data: { avatarUrl: null } });
 
+  await restoreCoupons(tx);
   const productIds = await restoreCatalog(tx);
   await tx.product.deleteMany({ where: { id: { notIn: productIds } } });
   await tx.category.deleteMany({ where: { name: { notIn: CATEGORY_NAMES } } });
@@ -59,6 +62,7 @@ async function resetDatabase(tx: Prisma.TransactionClient, accounts: (DemoAccoun
     const data = fullAccount(account, account.hashed);
     await tx.user.upsert({ where: { email: account.email }, update: data, create: { email: account.email, ...data } });
   }
+  await restoreReviews(tx);
 }
 
 // All or nothing: the database changes are one transaction, and files are removed only after it

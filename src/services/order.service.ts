@@ -1,6 +1,7 @@
 import type { OrderStatus, PaymentMethod, Prisma, ShippingMethod } from '@prisma/client';
 import { prisma } from '../prisma/client';
 import { parsePaginationQuery, buildPaginationMeta } from '../lib/pagination';
+import { validateCoupon, useCoupon } from '../lib/coupons';
 
 const SHIPPING_FEES: Record<ShippingMethod, number> = { regular: 0, express: 5, same_day: 12 };
 
@@ -16,6 +17,7 @@ export interface CheckoutInput {
   shippingMethod: ShippingMethod;
   deliveryDate?: string;
   paymentMethod: PaymentMethod;
+  couponCode?: string;
 }
 
 // The delivery date is a calendar day, so the API sends it without a time
@@ -32,8 +34,8 @@ export async function createOrder(userId: string, input: CheckoutInput) {
   if (cartItems.length === 0) throw Object.assign(new Error('Cart is empty'), { status: 400 });
 
   const shippingFee = SHIPPING_FEES[input.shippingMethod];
-  const total = cartItems.reduce(
-    (sum, item) => sum + Number(item.product.price) * item.quantity, shippingFee
+  const subtotalCents = cartItems.reduce(
+    (sum, item) => sum + Math.round(Number(item.product.price) * 100) * item.quantity, 0
   );
 
   const order = await prisma.$transaction(async (tx) => {
@@ -52,11 +54,24 @@ export async function createOrder(userId: string, input: CheckoutInput) {
         throw Object.assign(new Error(`${item.product.name} is no longer available in that quantity`), { status: 400 });
       }
     }
+    // The coupon is checked again here, in the same transaction as the order, and its use is
+    // counted by one atomic UPDATE: a failed checkout gives the use back with the rollback
+    let couponCode: string | null = null;
+    let discount = 0;
+    if (input.couponCode) {
+      const result = await validateCoupon(tx, input.couponCode, subtotalCents / 100);
+      await useCoupon(tx, result.coupon.id);
+      couponCode = result.coupon.code;
+      discount = result.discount;
+    }
+    const total = Math.max(0, subtotalCents + Math.round(shippingFee * 100) - Math.round(discount * 100)) / 100;
     const newOrder = await tx.order.create({
       data: {
         userId,
         total,
         shippingFee,
+        couponCode,
+        discount,
         shippingAddress: input.shippingAddress,
         shippingMethod: input.shippingMethod,
         paymentMethod: input.paymentMethod,

@@ -53,6 +53,7 @@ export function postmanCollection(baseUrl: string) {
   return {
     info: {
       name: openapi.info.title,
+      description: openapi.info.description,
       schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
     },
     auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}', type: 'string' }] },

@@ -77,3 +77,28 @@ export async function restoreCatalog(db: Prisma.TransactionClient, { adoptByName
   }
   return ids;
 }
+
+// A few reviews written by the demo accounts, so the review section is not empty on a fresh shop
+export const DEMO_REVIEWS = [
+  { email: 'user@example.com', product: 'Wireless Headphones', rating: 5, title: 'Worth every cent', body: 'The noise cancelling is excellent and the battery lasts for days.', daysAgo: 12 },
+  { email: 'demo-admin@example.com', product: 'Wireless Headphones', rating: 4, title: 'Very good', body: 'Comfortable for long sessions. The case could be smaller.', daysAgo: 6 },
+  { email: 'user@example.com', product: 'Clean Code', rating: 4, title: null, body: 'Clear examples and practical advice. A few chapters feel dated.', daysAgo: 9 },
+  { email: 'demo-admin@example.com', product: 'Clean Code', rating: 3, title: 'Good but long', body: 'Useful ideas, though it takes a while to get through.', daysAgo: 3 },
+  { email: 'user@example.com', product: 'Yoga Mat', rating: 2, title: 'Too slippery', body: 'The mat slides on a wooden floor, even when dry.', daysAgo: 5 },
+];
+
+// Writes DEMO_REVIEWS again (one per account and product, so it can run over existing ones)
+export async function restoreReviews(db: Prisma.TransactionClient | import('@prisma/client').PrismaClient) {
+  for (const { email, product, daysAgo, ...review } of DEMO_REVIEWS) {
+    const user = await db.user.findUnique({ where: { email } });
+    const item = await db.product.findFirst({ where: { name: product, isBuiltIn: true }, orderBy: { createdAt: 'asc' } });
+    if (!user || !item) continue;
+    const createdAt = new Date(Date.now() - daysAgo * 86_400_000);
+    const data = { ...review, createdAt };
+    await db.review.upsert({
+      where: { userId_productId: { userId: user.id, productId: item.id } },
+      update: data,
+      create: { userId: user.id, productId: item.id, ...data },
+    });
+  }
+}

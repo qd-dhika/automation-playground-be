@@ -1,6 +1,7 @@
 import { PrismaClient, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-import { DEMO_ACCOUNTS, restoreCatalog } from '../src/lib/demoData';
+import { restoreCoupons } from '../src/lib/coupons';
+import { DEMO_ACCOUNTS, restoreCatalog, restoreReviews } from '../src/lib/demoData';
 
 const prisma = new PrismaClient();
 
@@ -35,6 +36,9 @@ async function main() {
   }
 
   await restoreCatalog(prisma, { adoptByName: true });
+  // Only adds missing coupons and puts the seeded ones back; coupons made by hand are kept
+  await restoreCoupons(prisma, { removeOthers: false });
+  await restoreReviews(prisma);
 
   console.log('Seed complete');
 }

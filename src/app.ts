@@ -4,13 +4,16 @@ import cors from 'cors';
 import { env } from './config/env';
 import authRoutes from './routes/auth.routes';
 import productRoutes from './routes/product.routes';
+import reviewRoutes from './routes/review.routes';
 import cartRoutes from './routes/cart.routes';
 import orderRoutes from './routes/order.routes';
+import couponRoutes from './routes/coupon.routes';
 import profileRoutes from './routes/profile.routes';
 import adminRoutes from './routes/admin.routes';
 import { errorHandler } from './middleware/errorHandler';
 import { rejectUnstorableText } from './middleware/body';
 import { applyRateLimits } from './lib/rateLimit';
+import { createSimulate, type SimulateOptions } from './middleware/simulate';
 import { UPLOAD_DIR } from './lib/uploads';
 import { openapi } from './docs/openapi';
 import { postmanCollection } from './docs/postman';
@@ -21,13 +24,15 @@ import { appVersion } from './lib/version';
 export const apiRouters: [string, Router][] = [
   ['/api/auth', authRoutes],
   ['/api', productRoutes],
+  ['/api', reviewRoutes],
   ['/api/cart', cartRoutes],
   ['/api/orders', orderRoutes],
+  ['/api/coupons', couponRoutes],
   ['/api/profile', profileRoutes],
   ['/api/admin', adminRoutes],
 ];
 
-export function createApp() {
+export function createApp(options: { simulate?: SimulateOptions } = {}) {
   const app = express();
 
   app.use(cors({
@@ -38,6 +43,8 @@ export function createApp() {
   }));
   // Before the body is read, so a refused request costs nothing
   applyRateLimits(app);
+  // After the rate limits (simulated requests still count), before the body is read
+  app.use('/api', createSimulate(options.simulate));
   app.use(express.json());
   app.use(rejectUnstorableText);
 

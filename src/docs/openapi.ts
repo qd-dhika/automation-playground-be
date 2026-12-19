@@ -141,7 +141,7 @@ add('post', '/api/auth/logout', 'Auth', 'Revoke a refresh token', {
 
 add('get', '/api/categories', 'Products', 'List categories');
 add('get', '/api/products', 'Products', 'List products', {
-  description: 'isBuiltIn is true for the products the shop starts with.',
+  description: 'isBuiltIn is true for the products the shop starts with. ratingAverage is null and reviewCount 0 without reviews; sort=rating puts the best average first, unrated last.',
   query: {
     ...paging,
     search: { ...text, description: 'Part of the name' },
@@ -149,10 +149,49 @@ add('get', '/api/products', 'Products', 'List products', {
     minPrice: { ...number, description: 'Ignored when not a number >= 0' },
     maxPrice: { ...number, description: 'Ignored when not a number >= 0' },
     inStock: { ...boolean, description: 'true hides sold out products' },
-    sort: oneOf('newest', 'price_asc', 'price_desc', 'name_asc', 'name_desc'),
+    minRating: { ...integer, description: 'Only products with an average rating of at least this (1-5); ignored otherwise' },
+    sort: oneOf('newest', 'price_asc', 'price_desc', 'name_asc', 'name_desc', 'rating'),
   },
 });
 add('get', '/api/products/{id}', 'Products', 'Product detail', { errors: [404] });
+
+const reviewBody = {
+  rating: { type: 'integer', minimum: 1, maximum: 5 },
+  title: { type: 'string', maxLength: 80 },
+  body: { type: 'string', minLength: 1, maxLength: 1000 },
+};
+const reviewExample = { rating: 4, title: 'Solid', body: 'Works as described.' };
+add('get', '/api/products/{id}/reviews', 'Reviews', 'List the reviews of a product', {
+  description: 'Public; a valid token only adds mine: true on your own review. author is a first name and last initial. '
+    + 'meta carries average (1 decimal, null without reviews), count and distribution per star.',
+  query: {
+    ...paging,
+    sort: oneOf('newest', 'highest', 'lowest'),
+  },
+  errors: [404],
+});
+add('post', '/api/products/{id}/reviews', 'Reviews', 'Review a product', {
+  auth: 'user',
+  description: 'One review per user and product (409 "You already reviewed this product"). The demo accounts may review too.',
+  body: reviewBody,
+  required: ['rating', 'body'],
+  example: reviewExample,
+  success: 201,
+  errors: [400, 404, 409],
+});
+add('put', '/api/reviews/{id}', 'Reviews', 'Change your review', {
+  auth: 'user',
+  description: 'Only the author; anyone else gets 403.',
+  body: reviewBody,
+  required: ['rating', 'body'],
+  example: reviewExample,
+  errors: [400, 404],
+});
+add('delete', '/api/reviews/{id}', 'Reviews', 'Delete a review', {
+  auth: 'user',
+  description: 'The author or an admin. The demo admin can only delete its own reviews.',
+  errors: [404],
+});
 
 add('get', '/api/cart', 'Cart', 'List your cart', { auth: 'user' });
 add('post', '/api/cart', 'Cart', 'Add a product to the cart', {
@@ -179,6 +218,7 @@ add('post', '/api/orders', 'Orders', 'Place an order from the cart', {
     shippingMethod: { ...oneOf('regular', 'express', 'same_day'), default: 'regular', description: 'Fee 0, 5.00 or 12.00' },
     deliveryDate: { type: 'string', format: 'date', nullable: true, description: 'From today to today + 30 days (Asia/Jakarta); same_day accepts only today. null means none' },
     paymentMethod: { ...oneOf('card', 'bank_transfer', 'cod'), default: 'cod' },
+    couponCode: { type: 'string', nullable: true, description: 'Optional, not case sensitive. Checked again when the order is placed (same errors as POST /api/coupons/validate). The order stores couponCode and discount' },
   },
   required: ['shippingAddress'],
   example: { shippingAddress: 'Jl. Contoh No. 1, Jakarta', shippingMethod: 'express', paymentMethod: 'cod' },
@@ -195,6 +235,21 @@ add('get', '/api/orders/{id}/invoice', 'Orders', 'Download the invoice as PDF', 
   auth: 'user',
   produces: 'application/pdf',
   errors: [404],
+});
+
+add('post', '/api/coupons/validate', 'Coupons', 'Check a coupon code for a subtotal', {
+  auth: 'user',
+  description: 'Does not use the coupon. Seeded codes: WELCOME10 (10% off), SAVE5 ($5 off, min $30), BIG20 (20% off, min $100), '
+    + 'ONCE50 (50% off, one use only), EXPIRED15 (expired), OFFLINE25 (not active). The discount applies to the items subtotal only, '
+    + 'percent is rounded to cents and a fixed amount never exceeds the subtotal. 400 errors: "Coupon not found", "Coupon is not active", '
+    + '"Coupon has expired", "Coupon has been used up", "Minimum order is $<n>"',
+  body: {
+    code: { type: 'string', description: 'Not case sensitive' },
+    subtotal: { type: 'number', minimum: 0, description: 'Items subtotal in dollars' },
+  },
+  required: ['code', 'subtotal'],
+  example: { code: 'WELCOME10', subtotal: 120 },
+  errors: [400],
 });
 
 add('get', '/api/profile', 'Profile', 'Your profile', {
@@ -296,7 +351,9 @@ export const openapi = {
     description:
       'Practice API for automation testing. Log in, then use the accessToken with the Authorize button.\n\n'
       + 'Shared demo accounts: user@example.com / User123! and demo-admin@example.com / Demo123!.\n\n'
-      + 'More than 600 requests a minute from one client gets 429. An invalid request body gets 400.',
+      + 'More than 600 requests a minute from one client gets 429. An invalid request body gets 400.\n\n'
+      + 'Simulation: add ?delay=<ms> (0-5000) to wait before the answer and/or ?fail=<status> (400-599) or ?fail=random (about half of requests fail with 500, 502, 503 or 504) to get the error { "error": "Simulated <status> error" }. '
+      + 'The headers X-Simulate-Delay and X-Simulate-Fail do the same; the query wins. Simulated responses carry X-Simulated: true. Health, version, test reset, docs and uploads are never simulated.',
   },
   servers: [{ url: '/' }],
   components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },

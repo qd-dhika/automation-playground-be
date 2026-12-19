@@ -40,6 +40,7 @@ export function renderInvoice(order: InvoiceOrder): Promise<Buffer> {
     line(`Shipping: ${SHIPPING_LABELS[order.shippingMethod]}`);
     line(`Delivery date: ${order.deliveryDate ?? 'Not chosen'}`);
     line(`Payment: ${PAYMENT_LABELS[order.paymentMethod]}`);
+    if (order.couponCode) line(`Coupon: ${order.couponCode}`);
     doc.moveDown();
 
     doc.font('Helvetica-Bold');
@@ -49,7 +50,8 @@ export function renderInvoice(order: InvoiceOrder): Promise<Buffer> {
       row(item.product.name, String(item.quantity), money(item.price), money(Number(item.price) * item.quantity));
     }
     doc.moveDown();
-    row('', '', 'Subtotal', money(Number(order.total) - Number(order.shippingFee)));
+    row('', '', 'Subtotal', money(Number(order.total) - Number(order.shippingFee) + Number(order.discount)));
+    if (Number(order.discount) > 0) row('', '', 'Discount', `-${money(order.discount)}`);
     row('', '', 'Shipping', money(order.shippingFee));
     doc.font('Helvetica-Bold');
     row('', '', 'Total', money(order.total));

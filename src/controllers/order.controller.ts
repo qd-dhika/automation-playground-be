@@ -18,6 +18,7 @@ const checkoutSchema = z.object({
     .nullish()
     .transform((date) => date ?? undefined),
   paymentMethod: z.enum(['card', 'bank_transfer', 'cod']).default('cod'),
+  couponCode: z.string().trim().nullish().transform((code) => code || undefined),
 }).refine(
   ({ shippingMethod, deliveryDate }) => shippingMethod !== 'same_day' || !deliveryDate || deliveryDate === jakartaDate(0),
   'Same-day delivery is only possible today (Jakarta time)',
